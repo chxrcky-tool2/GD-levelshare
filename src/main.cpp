@@ -26,7 +26,7 @@ static Result<> importGmd(std::string const& path) {
     level->m_levelType = GJLevelType::Editor;
     level->m_isEditable = true;
     if (level->m_levelName.empty()) {
-        level->m_levelName = std::filesystem::path(path).stem().string();
+        level->m_levelName = asp::fs::path(path).stem().string();
     }
 
     LocalLevelManager::get()->m_localLevels->insertObject(level, 0);
@@ -35,7 +35,7 @@ static Result<> importGmd(std::string const& path) {
 
 class $modify(GmdImportBrowser, LevelBrowserLayer) {
     struct Fields {
-        EventListener<arc::Task<std::string>> m_listener;
+        async::TaskHolder<Result<std::string>> m_taskHolder;
     };
 
     bool init(GJSearchObject* search) {
@@ -61,22 +61,27 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
         file::FilePickOptions options;
         options.filters.push_back({"GMD level", {"*.gmd"}});
 
-        m_fields->m_listener.bind(this, &GmdImportBrowser::onPicked);
-        m_fields->m_listener.setFilter(file::pick(file::PickMode::OpenFile, options));
-    }
+        m_fields->m_taskHolder.spawn(
+            "GMD Import Task",
+            file::pick(file::PickMode::OpenFile, options),
+            [this](Result<std::string> result) {
+                if (result.isErr()) {
+                    FLAlertLayer::create("GMD Import", result.unwrapErr().c_str(), "OK")->show();
+                    return;
+                }
 
-    void onPicked(arc::Task<std::string>::Event* event) {
-        auto value = event->getValue();
-        if (!value || value->empty()) return;
+                auto path = result.unwrap();
+                if (path.empty()) return;
 
-        std::string path = *value;
-        auto result = importGmd(path);
-        if (!result) {
-            FLAlertLayer::create("GMD Import", result.unwrapErr().c_str(), "OK")->show();
-            return;
-        }
+                auto importResult = importGmd(path);
+                if (!importResult) {
+                    FLAlertLayer::create("GMD Import", importResult.unwrapErr().c_str(), "OK")->show();
+                    return;
+                }
 
-        auto scene = LevelBrowserLayer::scene(GJSearchObject::create(SearchType::MyLevels));
-        CCDirector::get()->replaceScene(CCTransitionFade::create(0.5f, scene));
+                auto scene = LevelBrowserLayer::scene(GJSearchObject::create(SearchType::MyLevels));
+                CCDirector::get()->replaceScene(CCTransitionFade::create(0.5f, scene));
+            }
+        );
     }
 };
