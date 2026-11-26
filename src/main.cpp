@@ -35,7 +35,7 @@ static Result<> importGmd(std::string const& path) {
 
 class $modify(GmdImportBrowser, LevelBrowserLayer) {
     struct Fields {
-        EventListener<arc::Task<Result<std::string>>> m_listener;
+        EventListener<arc::Task<std::string>> m_listener;
     };
 
     bool init(GJSearchObject* search) {
@@ -65,18 +65,11 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
         m_fields->m_listener.setFilter(file::pick(file::PickMode::OpenFile, options));
     }
 
-    void onPicked(arc::Task<Result<std::string>>::Event* event) {
+    void onPicked(arc::Task<std::string>::Event* event) {
         auto value = event->getValue();
-        if (!value) return;
+        if (!value || value->empty()) return;
 
-        if (value->isErr()) {
-            FLAlertLayer::create("GMD Import", value->unwrapErr().c_str(), "OK")->show();
-            return;
-        }
-
-        auto path = value->unwrap();
-        if (path.empty()) return;
-
+        std::string path = *value;
         auto result = importGmd(path);
         if (!result) {
             FLAlertLayer::create("GMD Import", result.unwrapErr().c_str(), "OK")->show();
