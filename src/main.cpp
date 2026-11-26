@@ -36,7 +36,7 @@ static Result<> importGmd(std::filesystem::path const& path) {
 
 class $modify(GmdImportBrowser, LevelBrowserLayer) {
     struct Fields {
-        async::TaskHolder<Result<std::optional<std::filesystem::path>, std::string>> m_taskHolder;
+        async::TaskHolder<Result<std::optional<asp::fs::Path>, std::string>> m_taskHolder;
     };
 
     bool init(GJSearchObject* search) {
@@ -65,7 +65,7 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
         m_fields->m_taskHolder.spawn(
             "GMD Import Task",
             file::pick(file::PickMode::OpenFile, options),
-            [this](Result<std::optional<std::filesystem::path>, std::string> result) {
+            [this](Result<std::optional<asp::fs::Path>, std::string> result) {
                 if (result.isErr()) {
                     FLAlertLayer::create("GMD Import", result.unwrapErr().c_str(), "OK")->show();
                     return;
@@ -74,7 +74,7 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
                 auto optPath = result.unwrap();
                 if (!optPath.has_value()) return;
 
-                auto path = optPath.value();
+                std::filesystem::path path(optPath.value().c_str());
                 auto importResult = importGmd(path);
                 if (!importResult) {
                     FLAlertLayer::create("GMD Import", importResult.unwrapErr().c_str(), "OK")->show();
