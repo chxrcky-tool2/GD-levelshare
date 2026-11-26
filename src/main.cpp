@@ -3,7 +3,7 @@
 
 using namespace geode::prelude;
 
-static Result<> importGmd(std::filesystem::path const& path) {
+static Result<> importGmd(std::string const& path) {
     auto read = file::readString(path);
     if (!read) {
         return Err(fmt::format("Could not read the file: {}", read.unwrapErr()));
@@ -26,7 +26,7 @@ static Result<> importGmd(std::filesystem::path const& path) {
     level->m_levelType = GJLevelType::Editor;
     level->m_isEditable = true;
     if (level->m_levelName.empty()) {
-        level->m_levelName = path.stem().string();
+        level->m_levelName = std::filesystem::path(path).stem().string();
     }
 
     LocalLevelManager::get()->m_localLevels->insertObject(level, 0);
@@ -35,7 +35,7 @@ static Result<> importGmd(std::filesystem::path const& path) {
 
 class $modify(GmdImportBrowser, LevelBrowserLayer) {
     struct Fields {
-        EventListener<Task<Result<std::filesystem::path>>> m_listener;
+        EventListener<arc::Task<Result<std::string>>> m_listener;
     };
 
     bool init(GJSearchObject* search) {
@@ -65,7 +65,7 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
         m_fields->m_listener.setFilter(file::pick(file::PickMode::OpenFile, options));
     }
 
-    void onPicked(Task<Result<std::filesystem::path>>::Event* event) {
+    void onPicked(arc::Task<Result<std::string>>::Event* event) {
         auto value = event->getValue();
         if (!value) return;
 
