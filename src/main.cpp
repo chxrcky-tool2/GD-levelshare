@@ -1,10 +1,11 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelBrowserLayer.hpp>
+#include <filesystem>
 
 using namespace geode::prelude;
 
-static Result<> importGmd(std::string const& path) {
-    auto read = file::readString(path);
+static Result<> importGmd(std::filesystem::path const& path) {
+    auto read = file::readString(path.string());
     if (!read) {
         return Err(fmt::format("Could not read the file: {}", read.unwrapErr()));
     }
@@ -26,7 +27,7 @@ static Result<> importGmd(std::string const& path) {
     level->m_levelType = GJLevelType::Editor;
     level->m_isEditable = true;
     if (level->m_levelName.empty()) {
-        level->m_levelName = asp::fs::path(path).stem().string();
+        level->m_levelName = path.stem().string();
     }
 
     LocalLevelManager::get()->m_localLevels->insertObject(level, 0);
@@ -35,7 +36,7 @@ static Result<> importGmd(std::string const& path) {
 
 class $modify(GmdImportBrowser, LevelBrowserLayer) {
     struct Fields {
-        async::TaskHolder<Result<std::string>> m_taskHolder;
+        async::TaskHolder<Result<std::optional<std::filesystem::path>, std::string>> m_taskHolder;
     };
 
     bool init(GJSearchObject* search) {
@@ -64,15 +65,16 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
         m_fields->m_taskHolder.spawn(
             "GMD Import Task",
             file::pick(file::PickMode::OpenFile, options),
-            [this](Result<std::string> result) {
+            [this](Result<std::optional<std::filesystem::path>, std::string> result) {
                 if (result.isErr()) {
                     FLAlertLayer::create("GMD Import", result.unwrapErr().c_str(), "OK")->show();
                     return;
                 }
 
-                auto path = result.unwrap();
-                if (path.empty()) return;
+                auto optPath = result.unwrap();
+                if (!optPath.has_value()) return;
 
+                auto path = optPath.value();
                 auto importResult = importGmd(path);
                 if (!importResult) {
                     FLAlertLayer::create("GMD Import", importResult.unwrapErr().c_str(), "OK")->show();
