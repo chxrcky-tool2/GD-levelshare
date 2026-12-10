@@ -1,19 +1,70 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelBrowserLayer.hpp>
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 
 using namespace geode::prelude;
 
-static Result<> importGmd(std::filesystem::path const& path) {
+static std::string stripWhitespace(std::string const& text) {
+    std::string out;
+    out.reserve(text.size());
+    for (unsigned char c : text) {
+        if (!std::isspace(c)) out.push_back(static_cast<char>(c));
+    }
+    return out;
+}
+
+static bool looksLikeXml(std::string const& text) {
+    for (unsigned char c : text) {
+        if (std::isspace(c)) continue;
+        return c == '<';
+    }
+    return false;
+}
+
+static Result<std::string> readLevelXml(std::filesystem::path const& path) {
     auto read = file::readString(path.string());
     if (!read) {
         return Err(fmt::format("Could not read the file: {}", read.unwrapErr()));
     }
+
     std::string text = read.unwrap();
 
+    if (text.size() >= 3 &&
+        static_cast<unsigned char>(text[0]) == 0xEF &&
+        static_cast<unsigned char>(text[1]) == 0xBB &&
+        static_cast<unsigned char>(text[2]) == 0xBF) {
+        text.erase(0, 3);
+    }
+
+    if (looksLikeXml(text)) {
+        return Ok(text);
+    }
+
+    std::string packed = stripWhitespace(text);
+    if (packed.empty()) {
+        return Err("The file is empty");
+    }
+
+    std::string xml = ZipUtils::decompressString(packed, false, 11).c_str();
+    if (!looksLikeXml(xml)) {
+        return Err("This is not a valid level file");
+    }
+
+    return Ok(xml);
+}
+
+static Result<std::string> importLevel(std::filesystem::path const& path) {
+    auto xmlResult = readLevelXml(path);
+    if (!xmlResult) {
+        return Err(xmlResult.unwrapErr());
+    }
+    std::string xml = xmlResult.unwrap();
+
     DS_Dictionary dict;
-    if (!dict.loadRootSubDictFromString(text)) {
-        return Err("This is not a valid .gmd file");
+    if (!dict.loadRootSubDictFromString(xml)) {
+        return Err("This is not a valid level file");
     }
 
     auto level = GJGameLevel::create();
@@ -30,13 +81,15 @@ static Result<> importGmd(std::filesystem::path const& path) {
         level->m_levelName = path.stem().string();
     }
 
+    std::string name = level->m_levelName;
     LocalLevelManager::get()->m_localLevels->insertObject(level, 0);
-    return Ok();
+    return Ok(name);
 }
 
 class $modify(GmdImportBrowser, LevelBrowserLayer) {
     struct Fields {
         async::TaskHolder<Result<std::optional<asp::fs::Path>, std::string>> m_taskHolder;
+        bool m_busy = false;
     };
 
     bool init(GJSearchObject* search) {
@@ -45,29 +98,41 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
 
         auto winSize = CCDirector::get()->getWinSize();
 
-        auto sprite = ButtonSprite::create("Import", "goldFont.fnt", "GJ_button_01.png", 0.8f);
-        sprite->setScale(0.7f);
+        auto sprite = CircleButtonSprite::createWithSpriteFrameName(
+            "folderIcon_001.png", 1.0f, CircleBaseColor::Green, CircleBaseSize::Medium
+        );
+        sprite->setScale(0.8f);
 
-        auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(GmdImportBrowser::onImportGmd));
+        auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(GmdImportBrowser::onImportLevel));
+        button->setID("import-button"_spr);
 
         auto menu = CCMenu::create();
-        menu->setPosition({winSize.width - 50.f, winSize.height - 28.f});
+        menu->setID("import-menu"_spr);
+        menu->setPosition({winSize.width - 40.f, winSize.height - 40.f});
         menu->addChild(button);
         this->addChild(menu, 10);
 
         return true;
     }
 
-    void onImportGmd(CCObject*) {
+    void onImportLevel(CCObject*) {
+        if (m_fields->m_busy) return;
+
         file::FilePickOptions options;
+        options.filters.push_back({"GD levels", {"*.gmd", "*.gdlevel", "*.gdlvl"}});
         options.filters.push_back({"GMD level", {"*.gmd"}});
+        options.filters.push_back({"GD level export", {"*.gdlevel", "*.gdlvl"}});
+
+        m_fields->m_busy = true;
 
         m_fields->m_taskHolder.spawn(
-            "GMD Import Task",
+            "Level Import Task",
             file::pick(file::PickMode::OpenFile, options),
             [this](Result<std::optional<asp::fs::Path>, std::string> result) {
+                m_fields->m_busy = false;
+
                 if (result.isErr()) {
-                    FLAlertLayer::create("GMD Import", result.unwrapErr().c_str(), "OK")->show();
+                    FLAlertLayer::create("Import Failed", result.unwrapErr().c_str(), "OK")->show();
                     return;
                 }
 
@@ -75,11 +140,16 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
                 if (!optPath.has_value()) return;
 
                 std::filesystem::path path(optPath.value().c_str());
-                auto importResult = importGmd(path);
+                auto importResult = importLevel(path);
                 if (!importResult) {
-                    FLAlertLayer::create("GMD Import", importResult.unwrapErr().c_str(), "OK")->show();
+                    FLAlertLayer::create("Import Failed", importResult.unwrapErr().c_str(), "OK")->show();
                     return;
                 }
+
+                Notification::create(
+                    fmt::format("Imported {}", importResult.unwrap()),
+                    NotificationIcon::Success
+                )->show();
 
                 auto scene = LevelBrowserLayer::scene(GJSearchObject::create(SearchType::MyLevels));
                 CCDirector::get()->replaceScene(CCTransitionFade::create(0.5f, scene));
