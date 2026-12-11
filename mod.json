@@ -7,9 +7,9 @@
         "mac": "2.2091"
     },
     "version": "v1.2.0",
-    "id": "chxrcky.gmdimport",
-    "name": "GMD Import",
+    "id": "chxrcky.levelshare",
+    "name": "level share",
     "developer": "ChxrCky",
-    "description": "Adds an Import button to My Levels for .gmd, or .gdlvl level files.",
+    "description": "Adds an Import button to My Levels for .gmd, or .gdlvl level files. to preview, see, or be impressed at an exported level.",
     "tags": ["utility"]
 }
