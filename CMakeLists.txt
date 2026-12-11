@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(GmdImport VERSION 1.2.0)
+project(LevelShare VERSION 1.2.0)
 # I bump version becuz why not??
 file(GLOB SOURCES src/*.cpp)
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
