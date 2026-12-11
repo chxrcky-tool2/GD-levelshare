@@ -2,7 +2,6 @@
 #include <Geode/modify/LevelBrowserLayer.hpp>
 #include <algorithm>
 #include <cctype>
-#include <filesystem>
 
 using namespace geode::prelude;
 
@@ -14,7 +13,7 @@ static std::string stripWhitespace(std::string const& text) {
     }
     return out;
 }
-// static bools looks like XML sounds like a sentence rather than a code
+
 static bool looksLikeXml(std::string const& text) {
     for (unsigned char c : text) {
         if (std::isspace(c)) continue;
@@ -23,7 +22,15 @@ static bool looksLikeXml(std::string const& text) {
     return false;
 }
 
-static Result<std::string> readLevelXml(std::filesystem::path const& path) {
+static std::string stemOf(std::string const& path) {
+    auto slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    auto dot = name.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) name.erase(dot);
+    return name;
+}
+
+static Result<std::string> readLevelXml(std::string const& path) {
     auto read = file::readString(path);
     if (!read) {
         return Err(fmt::format("Could not read the file: {}", read.unwrapErr()));
@@ -55,7 +62,7 @@ static Result<std::string> readLevelXml(std::filesystem::path const& path) {
     return Ok(xml);
 }
 
-static Result<std::string> importLevel(std::filesystem::path const& path) {
+static Result<std::string> importLevel(std::string const& path) {
     auto xmlResult = readLevelXml(path);
     if (!xmlResult) {
         return Err(xmlResult.unwrapErr());
@@ -78,7 +85,7 @@ static Result<std::string> importLevel(std::filesystem::path const& path) {
     level->m_levelType = GJLevelType::Editor;
     level->m_isEditable = true;
     if (level->m_levelName.empty()) {
-        level->m_levelName = string::pathToString(path.stem());
+        level->m_levelName = stemOf(path);
     }
 
     std::string name = level->m_levelName;
@@ -139,7 +146,7 @@ class $modify(GmdImportBrowser, LevelBrowserLayer) {
                 auto optPath = result.unwrap();
                 if (!optPath.has_value()) return;
 
-                std::filesystem::path path(optPath.value().c_str());
+                std::string path = optPath.value().c_str();
                 auto importResult = importLevel(path);
                 if (!importResult) {
                     FLAlertLayer::create("Import Failed", importResult.unwrapErr().c_str(), "OK")->show();
