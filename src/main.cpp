@@ -14,7 +14,7 @@ static std::string stripWhitespace(std::string const& text) {
     }
     return out;
 }
-
+// static bools looks like XML sounds like a sentence rather than a code
 static bool looksLikeXml(std::string const& text) {
     for (unsigned char c : text) {
         if (std::isspace(c)) continue;
@@ -24,7 +24,7 @@ static bool looksLikeXml(std::string const& text) {
 }
 
 static Result<std::string> readLevelXml(std::filesystem::path const& path) {
-    auto read = file::readString(path.string());
+    auto read = file::readString(path);
     if (!read) {
         return Err(fmt::format("Could not read the file: {}", read.unwrapErr()));
     }
@@ -78,7 +78,7 @@ static Result<std::string> importLevel(std::filesystem::path const& path) {
     level->m_levelType = GJLevelType::Editor;
     level->m_isEditable = true;
     if (level->m_levelName.empty()) {
-        level->m_levelName = path.stem().string();
+        level->m_levelName = string::pathToString(path.stem());
     }
 
     std::string name = level->m_levelName;
